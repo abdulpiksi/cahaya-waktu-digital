@@ -1,11 +1,184 @@
-// Update this page (the content is just a fallback if you fail to update the page)
+import { useState, useEffect } from 'react';
+import { PrayerTimeDisplay } from '@/components/PrayerTimeDisplay';
+import { IslamicSlideshow } from '@/components/IslamicSlideshow';
+import { CameraView } from '@/components/CameraView';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Play, Pause, Settings, Monitor } from 'lucide-react';
+import mosqueImage from '@/assets/mosque-sunset.jpg';
+
+type AppMode = 'dashboard' | 'slideshow' | 'camera' | 'off';
 
 const Index = () => {
+  const [currentMode, setCurrentMode] = useState<AppMode>('dashboard');
+  const [cameraUrl, setCameraUrl] = useState('');
+  const [isAutoMode, setIsAutoMode] = useState(false);
+
+  // Simulate automatic mode switching based on prayer times
+  useEffect(() => {
+    if (!isAutoMode) return;
+
+    // This would be replaced with actual prayer time calculations
+    const timer = setTimeout(() => {
+      if (currentMode === 'dashboard') {
+        setCurrentMode('slideshow');
+      } else if (currentMode === 'slideshow') {
+        setCurrentMode('camera');
+      } else if (currentMode === 'camera') {
+        setCurrentMode('slideshow');
+      }
+    }, 15000); // Demo: switch every 15 seconds
+
+    return () => clearTimeout(timer);
+  }, [currentMode, isAutoMode]);
+
+  const handleModeChange = (mode: AppMode) => {
+    setCurrentMode(mode);
+    setIsAutoMode(false);
+  };
+
+  const toggleAutoMode = () => {
+    setIsAutoMode(!isAutoMode);
+    if (!isAutoMode) {
+      setCurrentMode('slideshow');
+    }
+  };
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background">
-      <div className="text-center">
-        <h1 className="text-4xl font-bold mb-4">Welcome to Your Blank App</h1>
-        <p className="text-xl text-muted-foreground">Start building your amazing project here!</p>
+    <div className="min-h-screen bg-gradient-background">
+      {/* Header Controls */}
+      <div className="p-4 border-b border-primary/20">
+        <div className="flex justify-between items-center">
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">
+              Cahaya Waktu Digital
+            </h1>
+            <p className="text-muted-foreground">Sistem Otomatis Adzan & Slideshow</p>
+          </div>
+          
+          <div className="flex gap-2">
+            <Button
+              variant={currentMode === 'dashboard' ? 'default' : 'secondary'}
+              onClick={() => handleModeChange('dashboard')}
+              size="sm"
+            >
+              <Monitor className="w-4 h-4 mr-2" />
+              Dashboard
+            </Button>
+            
+            <Button
+              variant={isAutoMode ? 'default' : 'secondary'}
+              onClick={toggleAutoMode}
+              size="sm"
+              className={isAutoMode ? 'bg-gradient-primary animate-glow-pulse' : ''}
+            >
+              {isAutoMode ? <Pause className="w-4 h-4 mr-2" /> : <Play className="w-4 h-4 mr-2" />}
+              {isAutoMode ? 'Stop Auto' : 'Mode Auto'}
+            </Button>
+            
+            <Button
+              variant="outline"
+              onClick={() => handleModeChange('off')}
+              size="sm"
+            >
+              <Settings className="w-4 h-4" />
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      <div className="p-4 h-[calc(100vh-120px)]">
+        {currentMode === 'dashboard' && (
+          <div className="space-y-6 animate-fade-in">
+            <PrayerTimeDisplay />
+            
+            {/* Status Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
+                <h3 className="font-semibold text-accent mb-2">Mode Saat Ini</h3>
+                <p className="text-2xl font-bold text-foreground capitalize">
+                  {isAutoMode ? 'Otomatis' : currentMode}
+                </p>
+              </Card>
+              
+              <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
+                <h3 className="font-semibold text-accent mb-2">Adzan Berikutnya</h3>
+                <p className="text-lg font-bold text-foreground">Maghrib</p>
+                <p className="text-muted-foreground">18:20 (2 jam lagi)</p>
+              </Card>
+              
+              <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
+                <h3 className="font-semibold text-accent mb-2">Status Kamera</h3>
+                <p className="text-lg font-bold text-foreground">
+                  {cameraUrl ? 'Terkonfigurasi' : 'Belum Diatur'}
+                </p>
+              </Card>
+            </div>
+
+            {/* Preview Area */}
+            <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
+              <h3 className="font-semibold text-accent mb-4">Preview Slideshow</h3>
+              <div className="h-64 rounded-lg overflow-hidden">
+                <IslamicSlideshow 
+                  images={[mosqueImage]} 
+                  interval={5000}
+                  isActive={true}
+                />
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {currentMode === 'slideshow' && (
+          <div className="h-full animate-fade-in">
+            <IslamicSlideshow 
+              images={[mosqueImage]} 
+              interval={10000}
+              isActive={true}
+            />
+          </div>
+        )}
+
+        {currentMode === 'camera' && (
+          <div className="h-full animate-fade-in">
+            <CameraView 
+              ipCameraUrl={cameraUrl}
+              isActive={true}
+              onCameraUrlChange={setCameraUrl}
+            />
+          </div>
+        )}
+
+        {currentMode === 'off' && (
+          <div className="h-full flex items-center justify-center animate-fade-in">
+            <Card className="bg-gradient-card border-primary/20 shadow-soft p-8 text-center">
+              <h2 className="text-3xl font-bold text-foreground mb-4">Sistem Nonaktif</h2>
+              <p className="text-muted-foreground mb-6">
+                Aplikasi dalam mode standby. Klik tombol di atas untuk mengaktifkan.
+              </p>
+              <Button 
+                onClick={() => setCurrentMode('dashboard')}
+                className="bg-gradient-primary hover:shadow-glow"
+              >
+                Aktifkan Dashboard
+              </Button>
+            </Card>
+          </div>
+        )}
+      </div>
+
+      {/* Status Bar */}
+      <div className="border-t border-primary/20 px-4 py-2 bg-card/50">
+        <div className="flex justify-between items-center text-sm text-muted-foreground">
+          <span>Cahaya Waktu Digital v1.0</span>
+          <span className="flex items-center gap-2">
+            Status: 
+            <span className={`font-semibold ${isAutoMode ? 'text-primary' : 'text-accent'}`}>
+              {isAutoMode ? 'Mode Otomatis Aktif' : 'Manual'}
+            </span>
+          </span>
+        </div>
       </div>
     </div>
   );
