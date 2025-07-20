@@ -44,6 +44,41 @@ const Index = () => {
     }
   };
 
+  // Fullscreen auto mode - only show slideshow
+  if (isAutoMode && (currentMode === 'slideshow' || currentMode === 'camera')) {
+    return (
+      <div className="fixed inset-0 bg-black z-50">
+        {currentMode === 'slideshow' && (
+          <IslamicSlideshow 
+            images={[mosqueImage]} 
+            interval={10000}
+            isActive={true}
+          />
+        )}
+        {currentMode === 'camera' && (
+          <CameraView 
+            ipCameraUrl={cameraUrl}
+            isActive={true}
+            onCameraUrlChange={setCameraUrl}
+          />
+        )}
+        
+        {/* Exit fullscreen button - appears on hover */}
+        <div className="absolute top-4 right-4 opacity-0 hover:opacity-100 transition-opacity duration-300 group">
+          <Button
+            variant="secondary"
+            onClick={() => setIsAutoMode(false)}
+            size="sm"
+            className="bg-black/50 hover:bg-black/70 text-white border-white/20"
+          >
+            <Monitor className="w-4 h-4 mr-2" />
+            Exit Fullscreen
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gradient-background">
       {/* Header Controls */}
