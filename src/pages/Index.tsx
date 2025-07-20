@@ -4,7 +4,8 @@ import { IslamicSlideshow } from '@/components/IslamicSlideshow';
 import { CameraView } from '@/components/CameraView';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Play, Pause, Settings, Monitor } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Play, Pause, Settings, Monitor, Camera, Check, X } from 'lucide-react';
 import mosqueImage from '@/assets/mosque-sunset.jpg';
 
 type AppMode = 'dashboard' | 'slideshow' | 'camera' | 'off';
@@ -13,6 +14,8 @@ const Index = () => {
   const [currentMode, setCurrentMode] = useState<AppMode>('dashboard');
   const [cameraUrl, setCameraUrl] = useState('');
   const [isAutoMode, setIsAutoMode] = useState(false);
+  const [isEditingCamera, setIsEditingCamera] = useState(false);
+  const [tempCameraUrl, setTempCameraUrl] = useState('');
 
   // Simulate automatic mode switching based on prayer times
   useEffect(() => {
@@ -42,6 +45,21 @@ const Index = () => {
     if (!isAutoMode) {
       setCurrentMode('slideshow');
     }
+  };
+
+  const handleCameraEdit = () => {
+    setTempCameraUrl(cameraUrl);
+    setIsEditingCamera(true);
+  };
+
+  const handleCameraSave = () => {
+    setCameraUrl(tempCameraUrl);
+    setIsEditingCamera(false);
+  };
+
+  const handleCameraCancel = () => {
+    setTempCameraUrl('');
+    setIsEditingCamera(false);
   };
 
   // Fullscreen auto mode - only show slideshow
@@ -144,10 +162,60 @@ const Index = () => {
               </Card>
               
               <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
-                <h3 className="font-semibold text-accent mb-2">Status Kamera</h3>
-                <p className="text-lg font-bold text-foreground">
-                  {cameraUrl ? 'Terkonfigurasi' : 'Belum Diatur'}
-                </p>
+                <div className="flex justify-between items-start mb-2">
+                  <h3 className="font-semibold text-accent">Status Kamera</h3>
+                  {!isEditingCamera && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleCameraEdit}
+                      className="h-6 px-2 text-xs"
+                    >
+                      <Camera className="w-3 h-3 mr-1" />
+                      {cameraUrl ? 'Edit' : 'Setup'}
+                    </Button>
+                  )}
+                </div>
+                
+                {isEditingCamera ? (
+                  <div className="space-y-2">
+                    <Input
+                      value={tempCameraUrl}
+                      onChange={(e) => setTempCameraUrl(e.target.value)}
+                      placeholder="http://ip-camera-url:port/stream"
+                      className="text-sm"
+                    />
+                    <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={handleCameraSave}
+                        className="h-7 px-2 text-xs text-green-600 hover:bg-green-50"
+                      >
+                        <Check className="w-3 h-3" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={handleCameraCancel}
+                        className="h-7 px-2 text-xs text-red-600 hover:bg-red-50"
+                      >
+                        <X className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-lg font-bold text-foreground">
+                      {cameraUrl ? 'Terkonfigurasi' : 'Belum Diatur'}
+                    </p>
+                    {cameraUrl && (
+                      <p className="text-xs text-muted-foreground truncate mt-1">
+                        {cameraUrl}
+                      </p>
+                    )}
+                  </div>
+                )}
               </Card>
             </div>
 
