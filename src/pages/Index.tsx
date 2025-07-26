@@ -2,11 +2,19 @@ import { useState, useEffect } from 'react';
 import { PrayerTimeDisplay } from '@/components/PrayerTimeDisplay';
 import { IslamicSlideshow } from '@/components/IslamicSlideshow';
 import { CameraView } from '@/components/CameraView';
+import { MediaUploader } from '@/components/MediaUploader';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Play, Pause, Settings, Monitor, Camera, Check, X } from 'lucide-react';
 import mosqueImage from '@/assets/mosque-sunset.jpg';
+
+interface MediaItem {
+  id: string;
+  url: string;
+  type: 'image' | 'video';
+  name: string;
+}
 
 type AppMode = 'dashboard' | 'slideshow' | 'camera' | 'off';
 
@@ -16,6 +24,9 @@ const Index = () => {
   const [isAutoMode, setIsAutoMode] = useState(false);
   const [isEditingCamera, setIsEditingCamera] = useState(false);
   const [tempCameraUrl, setTempCameraUrl] = useState('');
+  const [mediaItems, setMediaItems] = useState<MediaItem[]>([
+    { id: '1', url: mosqueImage, type: 'image', name: 'Masjid Default' }
+  ]);
 
   // Prayer times data
   const prayerTimes = {
@@ -143,7 +154,7 @@ const Index = () => {
       <div className="fixed inset-0 bg-black z-50">
         {currentMode === 'slideshow' && (
           <IslamicSlideshow 
-            images={[mosqueImage]} 
+            mediaItems={mediaItems} 
             interval={10000}
             isActive={true}
           />
@@ -294,24 +305,33 @@ const Index = () => {
               </Card>
             </div>
 
-            {/* Preview Area */}
-            <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
-              <h3 className="font-semibold text-accent mb-4">Preview Slideshow</h3>
-              <div className="h-64 rounded-lg overflow-hidden">
-                <IslamicSlideshow 
-                  images={[mosqueImage]} 
-                  interval={5000}
-                  isActive={true}
+            {/* Media Management and Preview Area */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
+                <MediaUploader 
+                  mediaItems={mediaItems}
+                  onMediaUpdate={setMediaItems}
                 />
-              </div>
-            </Card>
+              </Card>
+              
+              <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
+                <h3 className="font-semibold text-accent mb-4">Preview Slideshow</h3>
+                <div className="h-64 rounded-lg overflow-hidden">
+                  <IslamicSlideshow 
+                    mediaItems={mediaItems} 
+                    interval={5000}
+                    isActive={true}
+                  />
+                </div>
+              </Card>
+            </div>
           </div>
         )}
 
         {currentMode === 'slideshow' && (
           <div className="h-full animate-fade-in">
             <IslamicSlideshow 
-              images={[mosqueImage]} 
+              mediaItems={mediaItems} 
               interval={10000}
               isActive={true}
             />
