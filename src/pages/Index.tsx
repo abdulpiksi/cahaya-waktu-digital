@@ -3,10 +3,12 @@ import { PrayerTimeDisplay } from '@/components/PrayerTimeDisplay';
 import { IslamicSlideshow } from '@/components/IslamicSlideshow';
 import { CameraView } from '@/components/CameraView';
 import { MediaUploader } from '@/components/MediaUploader';
+import { LocationSelector } from '@/components/LocationSelector';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Play, Pause, Settings, Monitor, Camera, Check, X } from 'lucide-react';
+import { usePrayerTimes } from '@/hooks/usePrayerTimes';
 import mosqueImage from '@/assets/mosque-sunset.jpg';
 
 interface MediaItem {
@@ -28,80 +30,8 @@ const Index = () => {
     { id: '1', url: mosqueImage, type: 'image', name: 'Masjid Default' }
   ]);
 
-  // Prayer times data
-  const prayerTimes = {
-    fajr: '05:15',
-    dhuhr: '12:30',
-    asr: '15:45',
-    maghrib: '18:20',
-    isha: '19:40'
-  };
-
-  // Function to get next prayer
-  const getNextPrayer = () => {
-    const now = new Date();
-    const currentTime = now.getHours() * 60 + now.getMinutes();
-    
-    const prayers = [
-      { name: 'Fajr', time: prayerTimes.fajr, displayName: 'Fajr' },
-      { name: 'Dhuhr', time: prayerTimes.dhuhr, displayName: 'Zuhr' },
-      { name: 'Asr', time: prayerTimes.asr, displayName: 'Ashar' },
-      { name: 'Maghrib', time: prayerTimes.maghrib, displayName: 'Maghrib' },
-      { name: 'Isha', time: prayerTimes.isha, displayName: 'Isha' }
-    ];
-
-    // Convert prayer times to minutes
-    const prayerMinutes = prayers.map(prayer => {
-      const [hours, minutes] = prayer.time.split(':').map(Number);
-      return {
-        ...prayer,
-        minutes: hours * 60 + minutes
-      };
-    });
-
-    // Find next prayer
-    for (const prayer of prayerMinutes) {
-      if (currentTime < prayer.minutes) {
-        const timeDiff = prayer.minutes - currentTime;
-        const hours = Math.floor(timeDiff / 60);
-        const minutes = timeDiff % 60;
-        
-        let timeLeft = '';
-        if (hours > 0) {
-          timeLeft = `${hours} jam ${minutes > 0 ? minutes + ' menit' : ''}`;
-        } else {
-          timeLeft = `${minutes} menit`;
-        }
-        
-        return {
-          name: prayer.displayName,
-          time: prayer.time,
-          timeLeft: timeLeft.trim() + ' lagi'
-        };
-      }
-    }
-
-    // If no prayer today, next prayer is Fajr tomorrow
-    const fajrTomorrow = prayerMinutes[0];
-    const minutesUntilMidnight = (24 * 60) - currentTime;
-    const fajrMinutes = fajrTomorrow.minutes;
-    const totalMinutes = minutesUntilMidnight + fajrMinutes;
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    
-    let timeLeft = '';
-    if (hours > 0) {
-      timeLeft = `${hours} jam ${minutes > 0 ? minutes + ' menit' : ''}`;
-    } else {
-      timeLeft = `${minutes} menit`;
-    }
-    
-    return {
-      name: fajrTomorrow.displayName,
-      time: fajrTomorrow.time,
-      timeLeft: timeLeft.trim() + ' lagi'
-    };
-  };
+  // Use the prayer times hook
+  const { selectedCityId, setSelectedCityId, getNextPrayer } = usePrayerTimes();
 
   // Simulate automatic mode switching based on prayer times
   useEffect(() => {
@@ -233,7 +163,7 @@ const Index = () => {
             <PrayerTimeDisplay />
             
             {/* Status Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
                 <h3 className="font-semibold text-accent mb-2">Mode Saat Ini</h3>
                 <p className="text-2xl font-bold text-foreground capitalize">
@@ -243,9 +173,20 @@ const Index = () => {
               
               <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
                 <h3 className="font-semibold text-accent mb-2">Adzan Berikutnya</h3>
-                <p className="text-lg font-bold text-foreground">{getNextPrayer().name}</p>
-                <p className="text-muted-foreground">{getNextPrayer().time} ({getNextPrayer().timeLeft})</p>
+                {getNextPrayer() ? (
+                  <>
+                    <p className="text-lg font-bold text-foreground">{getNextPrayer()?.name}</p>
+                    <p className="text-muted-foreground">{getNextPrayer()?.time} ({getNextPrayer()?.timeLeft})</p>
+                  </>
+                ) : (
+                  <p className="text-muted-foreground">Memuat jadwal sholat...</p>
+                )}
               </Card>
+              
+              <LocationSelector 
+                selectedCityId={selectedCityId}
+                onCityChange={setSelectedCityId}
+              />
               
               <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
                 <div className="flex justify-between items-start mb-2">
