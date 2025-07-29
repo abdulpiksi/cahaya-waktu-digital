@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { PrayerTimeDisplay } from '@/components/PrayerTimeDisplay';
+import { CitySelector } from '@/components/CitySelector';
 import { IslamicSlideshow } from '@/components/IslamicSlideshow';
 import { CameraView } from '@/components/CameraView';
 import { MediaUploader } from '@/components/MediaUploader';
@@ -8,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Play, Pause, Settings, Monitor, Camera, Check, X } from 'lucide-react';
 import mosqueImage from '@/assets/mosque-sunset.jpg';
+import { usePrayerTimes } from '@/hooks/usePrayerTimes';
 
 interface MediaItem {
   id: string;
@@ -24,12 +26,20 @@ const Index = () => {
   const [isAutoMode, setIsAutoMode] = useState(false);
   const [isEditingCamera, setIsEditingCamera] = useState(false);
   const [tempCameraUrl, setTempCameraUrl] = useState('');
+  const [selectedCityId, setSelectedCityId] = useState<string | null>(() => {
+    return localStorage.getItem('selectedCityId') || null;
+  });
+  const [selectedCityName, setSelectedCityName] = useState<string>(() => {
+    return localStorage.getItem('selectedCityName') || '';
+  });
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([
     { id: '1', url: mosqueImage, type: 'image', name: 'Masjid Default' }
   ]);
 
-  // Prayer times data
-  const prayerTimes = {
+  const { prayerTimes } = usePrayerTimes(selectedCityId);
+  
+  // Fallback prayer times for calculations when API data is not available
+  const fallbackPrayerTimes = {
     fajr: '05:15',
     dhuhr: '12:30',
     asr: '15:45',
@@ -37,17 +47,28 @@ const Index = () => {
     isha: '19:40'
   };
 
+  // Function to handle city selection
+  const handleCitySelect = (cityId: string, cityName: string) => {
+    setSelectedCityId(cityId);
+    setSelectedCityName(cityName);
+    localStorage.setItem('selectedCityId', cityId);
+    localStorage.setItem('selectedCityName', cityName);
+  };
+
   // Function to get next prayer
   const getNextPrayer = () => {
     const now = new Date();
     const currentTime = now.getHours() * 60 + now.getMinutes();
     
+    // Use API prayer times if available, otherwise use fallback
+    const activePrayerTimes = prayerTimes || fallbackPrayerTimes;
+    
     const prayers = [
-      { name: 'Fajr', time: prayerTimes.fajr, displayName: 'Fajr' },
-      { name: 'Dhuhr', time: prayerTimes.dhuhr, displayName: 'Zuhr' },
-      { name: 'Asr', time: prayerTimes.asr, displayName: 'Ashar' },
-      { name: 'Maghrib', time: prayerTimes.maghrib, displayName: 'Maghrib' },
-      { name: 'Isha', time: prayerTimes.isha, displayName: 'Isha' }
+      { name: 'Fajr', time: activePrayerTimes.fajr, displayName: 'Subuh' },
+      { name: 'Dhuhr', time: activePrayerTimes.dhuhr, displayName: 'Zuhur' },
+      { name: 'Asr', time: activePrayerTimes.asr, displayName: 'Ashar' },
+      { name: 'Maghrib', time: activePrayerTimes.maghrib, displayName: 'Maghrib' },
+      { name: 'Isha', time: activePrayerTimes.isha, displayName: 'Isha' }
     ];
 
     // Convert prayer times to minutes
@@ -230,7 +251,17 @@ const Index = () => {
       <div className="p-4 h-[calc(100vh-120px)]">
         {currentMode === 'dashboard' && (
           <div className="space-y-6 animate-fade-in">
-            <PrayerTimeDisplay />
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="lg:col-span-2">
+                <PrayerTimeDisplay selectedCityId={selectedCityId} />
+              </div>
+              <div>
+                <CitySelector 
+                  selectedCityId={selectedCityId}
+                  onCitySelect={handleCitySelect}
+                />
+              </div>
+            </div>
             
             {/* Status Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
