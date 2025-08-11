@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { apiGet } from '@/lib/api';
 
 export interface PrayerTimes {
   fajr: string;
@@ -45,23 +46,23 @@ export const usePrayerTimes = (cityId: string | null) => {
       try {
         setLoading(true);
         setError(null);
-        
+
         const today = new Date().toISOString().split('T')[0]; // Format: YYYY-MM-DD
-        const response = await fetch(`https://api.myquran.com/v2/sholat/jadwal/${cityId}/${today}`);
-        const data: PrayerTimesResponse = await response.json();
-        
-        if (data.status) {
+        const data: PrayerTimesResponse = await apiGet(`/prayer?cityId=${encodeURIComponent(cityId)}&date=${today}`);
+
+        if ((data as any).status) {
+          const src = (data as any).data;
           setPrayerTimes({
-            fajr: data.data.jadwal.subuh,
-            dhuhr: data.data.jadwal.dzuhur,
-            asr: data.data.jadwal.ashar,
-            maghrib: data.data.jadwal.maghrib,
-            isha: data.data.jadwal.isya,
-            imsak: data.data.jadwal.imsak,
-            terbit: data.data.jadwal.terbit,
-            dhuha: data.data.jadwal.dhuha
+            fajr: src.fajr ?? src.jadwal?.subuh,
+            dhuhr: src.dhuhr ?? src.jadwal?.dzuhur,
+            asr: src.asr ?? src.jadwal?.ashar,
+            maghrib: src.maghrib ?? src.jadwal?.maghrib,
+            isha: src.isha ?? src.jadwal?.isya,
+            imsak: src.imsak ?? src.jadwal?.imsak,
+            terbit: src.terbit ?? src.jadwal?.terbit,
+            dhuha: src.dhuha ?? src.jadwal?.dhuha
           });
-          setLocation(`${data.data.lokasi}, ${data.data.daerah}`);
+          setLocation(`${src.lokasi ?? ''}${src.daerah ? ', ' + src.daerah : ''}`);
         } else {
           setError('Failed to fetch prayer times');
         }

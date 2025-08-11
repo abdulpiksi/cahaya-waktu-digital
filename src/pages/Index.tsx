@@ -23,6 +23,7 @@ type AppMode = 'dashboard' | 'slideshow' | 'camera' | 'off';
 const Index = () => {
   const [currentMode, setCurrentMode] = useState<AppMode>('dashboard');
   const [cameraUrl, setCameraUrl] = useState('');
+  const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL || 'http://localhost:3001/api';
   const [isAutoMode, setIsAutoMode] = useState(false);
   const [isEditingCamera, setIsEditingCamera] = useState(false);
   const [tempCameraUrl, setTempCameraUrl] = useState('');
@@ -37,7 +38,7 @@ const Index = () => {
   ]);
 
   const { prayerTimes } = usePrayerTimes(selectedCityId);
-  
+
   // Fallback prayer times for calculations when API data is not available
   const fallbackPrayerTimes = {
     fajr: '05:15',
@@ -47,22 +48,73 @@ const Index = () => {
     isha: '19:40'
   };
 
-  // Function to handle city selection
-  const handleCitySelect = (cityId: string, cityName: string) => {
+  // Helpers for auto mode scheduling based on prayer times
+  const parseTimeToToday = (hhmm: string, base: Date = new Date()) => {
+    const [h, m] = hhmm.split(':').map(Number);
+    const d = new Date(base);
+    d.setHours(h || 0, m || 0, 0, 0);
+
+  // Load last selected city from server (centralized) on boot
+  useEffect(() => {
+    (async () => {
+      try {
+        const r = await fetch(`${API_BASE}/settings/city`);
+        if (r.ok) {
+          const j = await r.json();
+          if (j.cityId) {
+            setSelectedCityId(j.cityId);
+            setSelectedCityName(j.cityName || '');
+            localStorage.setItem('selectedCityId', j.cityId);
+            localStorage.setItem('selectedCityName', j.cityName || '');
+          }
+        }
+      } catch {}
+    })();
+  }, []);
+
+    return d;
+  };
+  const computeAutoMode = (pt: { fajr?: string; dhuhr?: string; asr?: string; maghrib?: string; isha?: string; }): AppMode => {
+    const now = new Date();
+    const windowMinutes = 30;
+    const seq = [pt.fajr, pt.dhuhr, pt.asr, pt.maghrib, pt.isha];
+    for (const t of seq) {
+      if (!t) continue;
+      const adzan = parseTimeToToday(t, now);
+      const preStart = new Date(adzan.getTime() - windowMinutes * 60 * 1000);
+      const postEnd = new Date(adzan.getTime() + windowMinutes * 60 * 1000);
+      if (now >= preStart && now < adzan) return 'slideshow';
+      if (now >= adzan && now < postEnd) return 'camera';
+    }
+    return 'off';
+  };
+
+
+  // Function to handle city selection (persist to server + local)
+  const handleCitySelect = async (cityId: string, cityName: string) => {
     setSelectedCityId(cityId);
     setSelectedCityName(cityName);
     localStorage.setItem('selectedCityId', cityId);
     localStorage.setItem('selectedCityName', cityName);
+    try {
+      await fetch(`${API_BASE}/settings/city`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cityId, cityName })
+      });
+    } catch (e) {
+      console.error('Failed to persist city to server', e);
+    }
   };
 
   // Function to get next prayer
   const getNextPrayer = () => {
     const now = new Date();
     const currentTime = now.getHours() * 60 + now.getMinutes();
-    
+
     // Use API prayer times if available, otherwise use fallback
     const activePrayerTimes = prayerTimes || fallbackPrayerTimes;
-    
+
     const prayers = [
       { name: 'Fajr', time: activePrayerTimes.fajr, displayName: 'Subuh' },
       { name: 'Dhuhr', time: activePrayerTimes.dhuhr, displayName: 'Zuhur' },
@@ -86,14 +138,14 @@ const Index = () => {
         const timeDiff = prayer.minutes - currentTime;
         const hours = Math.floor(timeDiff / 60);
         const minutes = timeDiff % 60;
-        
+
         let timeLeft = '';
         if (hours > 0) {
           timeLeft = `${hours} jam ${minutes > 0 ? minutes + ' menit' : ''}`;
         } else {
           timeLeft = `${minutes} menit`;
         }
-        
+
         return {
           name: prayer.displayName,
           time: prayer.time,
@@ -109,14 +161,14 @@ const Index = () => {
     const totalMinutes = minutesUntilMidnight + fajrMinutes;
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
-    
+
     let timeLeft = '';
     if (hours > 0) {
       timeLeft = `${hours} jam ${minutes > 0 ? minutes + ' menit' : ''}`;
     } else {
       timeLeft = `${minutes} menit`;
     }
-    
+
     return {
       name: fajrTomorrow.displayName,
       time: fajrTomorrow.time,
@@ -124,23 +176,20 @@ const Index = () => {
     };
   };
 
-  // Simulate automatic mode switching based on prayer times
+  // Automatic mode switching based on prayer times
   useEffect(() => {
     if (!isAutoMode) return;
 
-    // This would be replaced with actual prayer time calculations
-    const timer = setTimeout(() => {
-      if (currentMode === 'dashboard') {
-        setCurrentMode('slideshow');
-      } else if (currentMode === 'slideshow') {
-        setCurrentMode('camera');
-      } else if (currentMode === 'camera') {
-        setCurrentMode('slideshow');
-      }
-    }, 15000); // Demo: switch every 15 seconds
+    const tick = () => {
+      const pt = prayerTimes || fallbackPrayerTimes;
+      const desired = computeAutoMode(pt);
+      setCurrentMode(desired);
+    };
 
-    return () => clearTimeout(timer);
-  }, [currentMode, isAutoMode]);
+    tick(); // run immediately
+    const id = setInterval(tick, 30000); // check every 30s
+    return () => clearInterval(id);
+  }, [isAutoMode, prayerTimes]);
 
   const handleModeChange = (mode: AppMode) => {
     setCurrentMode(mode);
@@ -148,9 +197,11 @@ const Index = () => {
   };
 
   const toggleAutoMode = () => {
-    setIsAutoMode(!isAutoMode);
-    if (!isAutoMode) {
-      setCurrentMode('slideshow');
+    const next = !isAutoMode;
+    setIsAutoMode(next);
+    if (next) {
+      const pt = prayerTimes || fallbackPrayerTimes;
+      setCurrentMode(computeAutoMode(pt));
     }
   };
 
@@ -159,9 +210,19 @@ const Index = () => {
     setIsEditingCamera(true);
   };
 
-  const handleCameraSave = () => {
-    setCameraUrl(tempCameraUrl);
-    setIsEditingCamera(false);
+  const handleCameraSave = async () => {
+    try {
+      await fetch(`${API_BASE}/cctv`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: tempCameraUrl })
+      });
+      setCameraUrl(tempCameraUrl);
+    } catch (e) {
+      console.error('Failed to save CCTV URL', e);
+    } finally {
+      setIsEditingCamera(false);
+    }
   };
 
   const handleCameraCancel = () => {
@@ -169,25 +230,53 @@ const Index = () => {
     setIsEditingCamera(false);
   };
 
+  // Load initial CCTV url and media from backend
+  useEffect(() => {
+    (async () => {
+      try {
+        const cctvRes = await fetch(`${API_BASE}/cctv`);
+        if (cctvRes.ok) {
+          const j = await cctvRes.json();
+          setCameraUrl(j.url || '');
+        }
+      } catch {}
+
+      try {
+        const mediaRes = await fetch(`${API_BASE}/media`);
+        if (mediaRes.ok) {
+          const media = await mediaRes.json();
+          if (Array.isArray(media) && media.length) {
+            const baseOrigin = String(API_BASE).replace(/\/api$/, '');
+            const adjusted = media.map((it: any) => ({
+              ...it,
+              url: `${baseOrigin}${it.url}`
+            }));
+            setMediaItems(adjusted);
+          }
+        }
+      } catch {}
+    })();
+  }, []);
+
   // Fullscreen auto mode - only show slideshow
   if (isAutoMode && (currentMode === 'slideshow' || currentMode === 'camera')) {
     return (
       <div className="fixed inset-0 bg-black z-50">
         {currentMode === 'slideshow' && (
-          <IslamicSlideshow 
-            mediaItems={mediaItems} 
+          <IslamicSlideshow
+            mediaItems={mediaItems}
             interval={10000}
             isActive={true}
           />
         )}
         {currentMode === 'camera' && (
-          <CameraView 
+          <CameraView
             ipCameraUrl={cameraUrl}
             isActive={true}
             onCameraUrlChange={setCameraUrl}
           />
         )}
-        
+
         {/* Exit fullscreen button - appears on hover */}
         <div className="absolute top-4 right-4 opacity-0 hover:opacity-100 transition-opacity duration-300 group">
           <Button
@@ -215,7 +304,7 @@ const Index = () => {
             </h1>
             <p className="text-muted-foreground">Sistem Otomatis Adzan & Slideshow</p>
           </div>
-          
+
           <div className="flex gap-2">
             <Button
               variant={currentMode === 'dashboard' ? 'default' : 'secondary'}
@@ -225,7 +314,7 @@ const Index = () => {
               <Monitor className="w-4 h-4 mr-2" />
               Dashboard
             </Button>
-            
+
             <Button
               variant={isAutoMode ? 'default' : 'secondary'}
               onClick={toggleAutoMode}
@@ -235,7 +324,7 @@ const Index = () => {
               {isAutoMode ? <Pause className="w-4 h-4 mr-2" /> : <Play className="w-4 h-4 mr-2" />}
               {isAutoMode ? 'Stop Auto' : 'Mode Auto'}
             </Button>
-            
+
             <Button
               variant="outline"
               onClick={() => handleModeChange('off')}
@@ -256,13 +345,13 @@ const Index = () => {
                 <PrayerTimeDisplay selectedCityId={selectedCityId} />
               </div>
               <div>
-                <CitySelector 
+                <CitySelector
                   selectedCityId={selectedCityId}
                   onCitySelect={handleCitySelect}
                 />
               </div>
             </div>
-            
+
             {/* Status Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
@@ -271,13 +360,13 @@ const Index = () => {
                   {isAutoMode ? 'Otomatis' : currentMode}
                 </p>
               </Card>
-              
+
               <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
                 <h3 className="font-semibold text-accent mb-2">Adzan Berikutnya</h3>
                 <p className="text-lg font-bold text-foreground">{getNextPrayer().name}</p>
                 <p className="text-muted-foreground">{getNextPrayer().time} ({getNextPrayer().timeLeft})</p>
               </Card>
-              
+
               <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
                 <div className="flex justify-between items-start mb-2">
                   <h3 className="font-semibold text-accent">Status Kamera</h3>
@@ -293,7 +382,7 @@ const Index = () => {
                     </Button>
                   )}
                 </div>
-                
+
                 {isEditingCamera ? (
                   <div className="space-y-2">
                     <Input
@@ -339,17 +428,17 @@ const Index = () => {
             {/* Media Management and Preview Area */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
-                <MediaUploader 
+                <MediaUploader
                   mediaItems={mediaItems}
                   onMediaUpdate={setMediaItems}
                 />
               </Card>
-              
+
               <Card className="bg-gradient-card border-primary/20 shadow-soft p-4">
                 <h3 className="font-semibold text-accent mb-4">Preview Slideshow</h3>
                 <div className="h-64 rounded-lg overflow-hidden">
-                  <IslamicSlideshow 
-                    mediaItems={mediaItems} 
+                  <IslamicSlideshow
+                    mediaItems={mediaItems}
                     interval={5000}
                     isActive={true}
                   />
@@ -361,8 +450,8 @@ const Index = () => {
 
         {currentMode === 'slideshow' && (
           <div className="h-full animate-fade-in">
-            <IslamicSlideshow 
-              mediaItems={mediaItems} 
+            <IslamicSlideshow
+              mediaItems={mediaItems}
               interval={10000}
               isActive={true}
             />
@@ -371,7 +460,7 @@ const Index = () => {
 
         {currentMode === 'camera' && (
           <div className="h-full animate-fade-in">
-            <CameraView 
+            <CameraView
               ipCameraUrl={cameraUrl}
               isActive={true}
               onCameraUrlChange={setCameraUrl}
@@ -386,7 +475,7 @@ const Index = () => {
               <p className="text-muted-foreground mb-6">
                 Aplikasi dalam mode standby. Klik tombol di atas untuk mengaktifkan.
               </p>
-              <Button 
+              <Button
                 onClick={() => setCurrentMode('dashboard')}
                 className="bg-gradient-primary hover:shadow-glow"
               >
@@ -402,7 +491,7 @@ const Index = () => {
         <div className="flex justify-between items-center text-sm text-muted-foreground">
           <span>Cahaya Waktu Digital v1.0</span>
           <span className="flex items-center gap-2">
-            Status: 
+            Status:
             <span className={`font-semibold ${isAutoMode ? 'text-primary' : 'text-accent'}`}>
               {isAutoMode ? 'Mode Otomatis Aktif' : 'Manual'}
             </span>
