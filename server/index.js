@@ -142,6 +142,9 @@ app.get(`${API_PREFIX}/prayer`, async (req, res) => {
     res.json({ status: true, data: row });
   } catch (e) {
     console.error(e);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
 
 // Selected city endpoints
 app.get(`${API_PREFIX}/settings/city`, (req, res) => {
@@ -155,13 +158,11 @@ app.put(`${API_PREFIX}/settings/city`, (req, res) => {
   if (typeof cityId !== 'string' || typeof cityName !== 'string') {
     return res.status(400).json({ error: 'Invalid cityId/cityName' });
   }
-  db.prepare('INSERT INTO selected_city(id, city_id, city_name) VALUES(?, ?, ?) ON CONFLICT(id) DO UPDATE SET city_id=excluded.city_id, city_name=excluded.city_name')
-    .run('default', cityId, cityName);
+  db.prepare(
+    `INSERT INTO selected_city(id, city_id, city_name) VALUES(?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET city_id=excluded.city_id, city_name=excluded.city_name`
+  ).run('default', cityId, cityName);
   res.json({ ok: true });
-});
-
-    res.status(500).json({ error: 'Internal server error' });
-  }
 });
 
 // Media listing
